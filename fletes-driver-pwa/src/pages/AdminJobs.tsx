@@ -65,6 +65,7 @@ import { getCachedQueryEntry, refreshCachedQuery, subscribeCachedQuery } from '.
 import { getRouteEstimate } from '../lib/routeEstimate';
 import { getBilledHoursFromDurationMs, getBilledHoursFromMinutes } from '../lib/billing';
 import { getCompletedCalendarOwnerShare } from '../lib/calendarPricing';
+import { getWeeklyAssistantPay } from '../lib/assistantPay';
 import { formatJobAccessSummary, formatLocationAccess, normalizeLocationAccess } from '../lib/locationAccess';
 import {
   fetchWeatherForecast,
@@ -3378,6 +3379,12 @@ export default function AdminJobs() {
   const calendarToday = startOfDay(new Date());
   const weekStart = startOfWeek(calendarDate);
   const weekDays = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
+  const assistantWeekSummary = useMemo(() => getWeeklyAssistantPay(
+    scheduledJobs,
+    driversById,
+    weekStart.getTime(),
+    addDays(weekStart, 7).getTime(),
+  ), [scheduledJobs, driversById, calendarDate]);
   const monthStart = startOfMonth(calendarDate);
   const monthGridStart = startOfWeek(monthStart);
   const monthDays = Array.from({ length: 42 }, (_, index) => addDays(monthGridStart, index));
@@ -4667,6 +4674,26 @@ export default function AdminJobs() {
                     </button>
                   </div>
                 </div>
+
+                {isOwner && (
+                  <section aria-label="Pago semanal de la asistente" className="mt-4 rounded-2xl border border-indigo-200 bg-indigo-50 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-semibold text-indigo-950">Pago semanal de la asistente</h3>
+                        <p className="text-xs text-indigo-700">{dayFormatter.format(weekDays[0])} - {dayFormatter.format(weekDays[6])} · Solo fletes completados</p>
+                      </div>
+                      <p className="text-lg font-bold text-indigo-950">
+                        {assistantWeekSummary.pendingCount > 0 && <span className="mr-2 text-xs font-normal">Subtotal calculable</span>}
+                        {currencyFormatter.format(assistantWeekSummary.total)}
+                      </p>
+                    </div>
+                    <p className="mt-2 text-xs text-indigo-900">
+                      {assistantWeekSummary.standardCount} × $4.000 · {assistantWeekSummary.juanCount} de Juan ≥ 3 h facturadas × $8.000 · {assistantWeekSummary.longDistanceCount} larga distancia al 4,5% del precio fijo por km, sin ayudantes
+                    </p>
+                    {assistantWeekSummary.pendingCount > 0 && <p className="mt-1 text-xs font-medium text-amber-800">{assistantWeekSummary.pendingCount} por calcular: falta precio fijo o conductor.</p>}
+                    <p className="mt-1 text-[11px] text-indigo-700">Cálculo informativo por fecha del servicio; no modifica ganancias ni liquidaciones.</p>
+                  </section>
+                )}
 
                 {calendarView === 'day' && (
                   <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">

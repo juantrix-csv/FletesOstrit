@@ -104,6 +104,9 @@ export interface Job {
   cashAmount?: number | null;
   transferAmount?: number | null;
   hourlyBilledHours?: number | null;
+  billedHoursOverride?: number | null;
+  billedHoursOverrideReason?: string | null;
+  baseTravelMinutesSnapshot?: number | null;
   hourlyBaseAmount?: number | null;
   driverShareAmount?: number | null;
   companyShareAmount?: number | null;
