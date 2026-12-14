@@ -6,7 +6,8 @@ import { createDriverUnavailability, deleteDriverUnavailability, driverUnavailab
 import { dateKey, driverName, jobCalendarAmount, jobCalendarNet, jobDay, jobTime, money, shiftDate, statusLabel, statusTone, type CalendarCostSettings } from '../lib/adminV2';
 import type { Driver, DriverUnavailability, Job, Vehicle } from '../lib/types';
 import { useCachedQuery } from '../hooks/useCachedQuery';
-import { getWeeklyAssistantPay } from '../lib/assistantPay';
+import { formatAssistantPayBreakdown, getWeeklyAssistantPay } from '../lib/assistantPay';
+import { useAssistantPaySettings } from '../hooks/useAssistantPaySettings';
 import { getScheduledAtMs } from '../lib/utils';
 
 type Props = { jobs: Job[]; drivers: Driver[]; vehicles: Vehicle[]; loading: boolean; refreshJobs: () => Promise<unknown>; isOwner: boolean };
@@ -20,6 +21,7 @@ export default function AdminCalendarV2({ jobs, drivers, vehicles, loading, isOw
   const [showAvailability, setShowAvailability] = useState(false);
   const [saving, setSaving] = useState(false);
   const [costs, setCosts] = useState<CalendarCostSettings | null>(null);
+  const assistantPaySettingsQuery = useAssistantPaySettings(isOwner);
   useEffect(() => {
     if (!isOwner) return;
     let active = true;
@@ -51,7 +53,8 @@ export default function AdminCalendarV2({ jobs, drivers, vehicles, loading, isOw
     new Map(drivers.map((driver) => [driver.id, driver])),
     assistantWeekStart.getTime(),
     new Date(`${assistantWeekEnd}T00:00:00`).getTime(),
-  ), [jobs, drivers, anchor]);
+    assistantPaySettingsQuery.data ?? undefined,
+  ), [jobs, drivers, anchor, assistantPaySettingsQuery.data]);
   const move = (delta: number) => {
     if (view === 'month') { const next = new Date(anchorDate.getFullYear(), anchorDate.getMonth() + delta, 1); setAnchor(dateKey(next)); }
     else setAnchor(shiftDate(anchor, delta * (view === 'week' ? 7 : 1)));
@@ -79,7 +82,7 @@ export default function AdminCalendarV2({ jobs, drivers, vehicles, loading, isOw
 
   return <div className="v2-stack">
     <div className="v2-calendar-summary"><div><p className="v2-kicker">AGENDA DE FLETES</p><h2>{view === 'day' ? rangeLabel : labelMonth.format(anchorDate)}</h2><span>{periodJobs.length} fletes agendados · {periodJobs.filter((job) => job.status === 'DONE').length} finalizados</span></div>{isOwner && <div className="v2-calendar-amount"><small>Neto estimado{periodMissing ? ` · ${periodMissing} sin estimar` : ''}</small><strong>{periodNet == null ? 'Calculando...' : money.format(periodNet)}</strong></div>}</div>
-    {isOwner && <section className="v2-panel v2-assistant-pay" aria-label="Pago semanal de la asistente"><div><p className="v2-kicker">LIQUIDACIÓN INFORMATIVA</p><h2>Pago semanal de la asistente</h2><span>{new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: 'short' }).format(assistantWeekStart)} – {new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: 'short' }).format(new Date(`${shiftDate(assistantWeekEnd, -1)}T12:00:00`))} · Solo fletes completados</span><p>{assistantSummary.standardCount} × $4.000 · {assistantSummary.juanCount} de Juan ≥ 3 h facturadas × $8.000 · {assistantSummary.longDistanceCount} larga distancia al 4,5% del precio por km</p>{assistantSummary.pendingCount > 0 && <small>{assistantSummary.pendingCount} por calcular: falta precio fijo o conductor.</small>}</div><strong>{money.format(assistantSummary.total)}</strong></section>}
+    {isOwner && <section className="v2-panel v2-assistant-pay" aria-label="Pago semanal de la asistente"><div><p className="v2-kicker">LIQUIDACIÓN INFORMATIVA</p><h2>Pago semanal de la asistente</h2><span>{new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: 'short' }).format(assistantWeekStart)} – {new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: 'short' }).format(new Date(`${shiftDate(assistantWeekEnd, -1)}T12:00:00`))} · Solo fletes completados</span><p>{formatAssistantPayBreakdown(assistantSummary, assistantPaySettingsQuery.data ?? undefined)}</p>{assistantSummary.pendingCount > 0 && <small>{assistantSummary.pendingCount} por calcular: falta precio fijo o conductor.</small>}</div><strong>{money.format(assistantSummary.total)}</strong></section>}
     <div className="v2-panel"><div className="v2-panel-head v2-calendar-toolbar"><div className="v2-calendar-nav"><button type="button" className="v2-icon-button" onClick={() => move(-1)} aria-label="Período anterior"><ChevronLeft size={19} /></button><strong>{rangeLabel}</strong><button type="button" className="v2-icon-button" onClick={() => move(1)} aria-label="Período siguiente"><ChevronRight size={19} /></button><button type="button" className="v2-secondary" onClick={() => setAnchor(today)}>Hoy</button></div><div className="v2-calendar-actions"><div className="v2-segments" role="group" aria-label="Vista de calendario">{([['day', 'Día'], ['week', 'Semana'], ['month', 'Mes']] as const).map(([value, label]) => <button key={value} type="button" className={view === value ? 'is-active' : ''} onClick={() => setView(value)}>{label}</button>)}</div><button type="button" className="v2-secondary" onClick={() => setShowAvailability(true)}><Plus size={16} /> Bloquear horario</button></div></div>
       <div className="v2-week-scroll"><div className={`v2-week-grid v2-week-grid--${view}`}>{days.map((day) => { const dayJobs = jobsByDay.get(day) ?? []; const dayAmount = costs ? dayJobs.reduce((total, job) => total + (jobCalendarNet(job, drivers, vehicles, costs) ?? 0), 0) : null; const missing = costs ? dayJobs.filter((job) => jobCalendarNet(job, drivers, vehicles, costs) == null).length : dayJobs.length; const slots = (unavailability.data ?? []).filter((slot) => slot.date === day); return <section key={day} className={`v2-day ${day === today ? 'is-today' : ''} ${view === 'month' && !day.startsWith(anchor.slice(0, 7)) ? 'is-outside' : ''}`}><div className="v2-day-head"><span>{labelDay.format(new Date(`${day}T12:00:00`))}</span><strong>{Number(day.slice(-2))}</strong>{isOwner && <small>{dayAmount == null ? 'Calculando...' : money.format(dayAmount)} {missing ? `· ${missing} sin estimar` : 'estimado'}</small>}</div><div className="v2-day-body">{loading ? <p className="v2-day-empty">Cargando…</p> : dayJobs.length === 0 && slots.length === 0 ? <p className="v2-day-empty">Sin fletes</p> : null}{dayJobs.map((job) => <Link key={job.id} to={`/admin?tab=jobs&job=${job.id}`} className={`v2-calendar-job v2-calendar-job--${statusTone[job.status]}`}><span>{jobTime(job)} · {statusLabel[job.status]}</span><strong>{job.clientName}</strong><small>{driverName(job, drivers)}</small><em><UserRound size={12} /> {job.helpersCount ?? 0}{isOwner && <> · {jobCalendarAmount(job, drivers, vehicles, costs ?? undefined) != null ? money.format(jobCalendarAmount(job, drivers, vehicles, costs ?? undefined)!) : 'Sin estimar'}</>}</em></Link>)}{slots.map((slot) => <div className="v2-calendar-block" key={slot.id}><span>No disponible</span><strong>{drivers.find((driver) => driver.id === slot.driverId)?.name || 'Chofer'}</strong><small>{slot.startTime}–{slot.endTime}</small><button type="button" onClick={() => removeUnavailable(slot.id)} aria-label="Eliminar bloqueo"><Trash2 size={14} /></button></div>)}</div></section>; })}</div></div>
     </div>

@@ -30,6 +30,32 @@ describe('assistant payment', () => {
     expect(getCompletedAssistantPay({ ...completed, status: 'PENDING' }, external)).toEqual({ kind: 'excluded', amount: 0 });
   });
 
+  it('uses separately configured Juan, other-driver, and long-distance amounts', () => {
+    const settings = { juanJobPay: 6000, otherDriverJobPay: 5000, longDistanceRate: 0.06 };
+    expect(getCompletedAssistantPay({ ...completed, hourlyBilledHours: 1 }, juan, settings)).toEqual({ kind: 'juan', amount: 6000 });
+    expect(getCompletedAssistantPay({ ...completed, hourlyBilledHours: 4 }, juan, settings)).toEqual({ kind: 'juan', amount: 6000 });
+    expect(getCompletedAssistantPay(completed, external, settings)).toEqual({ kind: 'standard', amount: 5000 });
+    expect(getCompletedAssistantPay({ ...completed, isLongDistance: true, manualPrice: 100000, chargedAmount: 140000 }, external, settings)).toEqual({ kind: 'longDistance', amount: 6000 });
+  });
+
+  it('keeps the prior Juan tier until a Juan value is configured', () => {
+    expect(getCompletedAssistantPay({ ...completed, hourlyBilledHours: 2 }, juan)).toEqual({ kind: 'standard', amount: 4000 });
+    expect(getCompletedAssistantPay({ ...completed, hourlyBilledHours: 3 }, juan)).toEqual({ kind: 'juan', amount: 8000 });
+  });
+
+  it('reports separately configured categories in the weekly total', () => {
+    const monday = new Date(2026, 10, 23).getTime();
+    const settings = { juanJobPay: 6000, otherDriverJobPay: 5000, longDistanceRate: 0.06 };
+    const jobs = [
+      { job: { ...completed, driverId: 'juan', hourlyBilledHours: 1 }, scheduledAt: monday },
+      { job: { ...completed, driverId: 'other' }, scheduledAt: monday },
+      { job: { ...completed, driverId: 'other', isLongDistance: true, manualPrice: 100000 }, scheduledAt: monday },
+    ];
+    expect(getWeeklyAssistantPay(jobs, new Map([['juan', juan], ['other', external]]), monday, monday + 7 * 86400000, settings)).toMatchObject({
+      total: 17000, configuredJuanCount: 1, otherDriverCount: 1, longDistanceCount: 1, pendingCount: 0,
+    });
+  });
+
   it('groups completed trips by scheduled week and reports missing prices', () => {
     const monday = new Date(2026, 10, 23).getTime();
     const nextMonday = new Date(2026, 10, 30).getTime();

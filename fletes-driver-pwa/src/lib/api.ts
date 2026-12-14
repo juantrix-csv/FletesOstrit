@@ -1,4 +1,5 @@
 import type { Driver, DriverLocation, DriverUnavailability, Job, Lead, LocationData, Vehicle } from './types';
+import type { AssistantPaySettings } from './assistantPay';
 import { invalidateCachedQueries, setCachedQueryData, updateMatchingCachedQueries } from './queryCache';
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api/v1';
@@ -207,6 +208,7 @@ export const vehiclesListQueryKey = () => 'vehicles:list';
 export const driverLocationsListQueryKey = () => 'driver-locations:list';
 export const operationsBaseLocationQueryKey = () => 'settings:operations-base-location';
 export const leadsListQueryKey = () => 'leads:list';
+export const assistantPaySettingsQueryKey = () => 'settings:assistant-pay';
 
 export const listJobs = (opts?: { driverId?: string; driverCode?: string }) => {
   const qs = toQueryString(opts);
@@ -391,6 +393,29 @@ export const setDriverVehicleCompanyHourlyMargin = (value: number | null) =>
     method: 'PUT',
     body: JSON.stringify({ value }),
   });
+
+export const getAssistantPaySettings = async (): Promise<AssistantPaySettings> => {
+  const [juan, otherDriver, longDistance] = await Promise.all([
+    fetchJson<{ value: number | null }>('/settings/assistant-juan-job-pay'),
+    fetchJson<{ value: number | null }>('/settings/assistant-other-driver-job-pay'),
+    fetchJson<{ value: number | null }>('/settings/assistant-long-distance-rate'),
+  ]);
+  return {
+    juanJobPay: juan.value,
+    otherDriverJobPay: otherDriver.value,
+    longDistanceRate: longDistance.value,
+  };
+};
+
+const setAssistantNumericSetting = async (path: string, value: number | null) => {
+  const saved = await fetchJson<{ value: number | null }>(path, { method: 'PUT', body: JSON.stringify({ value }) });
+  invalidateCachedQueries((key) => key === assistantPaySettingsQueryKey());
+  return saved;
+};
+
+export const setAssistantJuanJobPay = (value: number | null) => setAssistantNumericSetting('/settings/assistant-juan-job-pay', value);
+export const setAssistantOtherDriverJobPay = (value: number | null) => setAssistantNumericSetting('/settings/assistant-other-driver-job-pay', value);
+export const setAssistantLongDistanceRate = (value: number | null) => setAssistantNumericSetting('/settings/assistant-long-distance-rate', value);
 
 export const getFixedMonthlyCost = () => fetchJson<{ value: number | null }>('/settings/fixed-monthly-cost');
 

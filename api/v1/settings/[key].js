@@ -33,7 +33,7 @@ const parseBody = (req) => {
   return req.body;
 };
 
-const parseSettingValue = (key, value) => {
+export const parseSettingValue = (key, value) => {
   if (key === 'operationsBaseLocation') {
     if (value == null || value === '') return null;
     if (!isLocation(value)) return INVALID_SETTING;
@@ -52,7 +52,7 @@ const parseSettingValue = (key, value) => {
   }
   if (value == null || value === '') return null;
   if (!Number.isFinite(value)) return NaN;
-  if (key === 'ownerVehicleDriverShare' || key === 'driverVehicleDriverShare') {
+  if (key === 'ownerVehicleDriverShare' || key === 'driverVehicleDriverShare' || key === 'assistantLongDistanceRate') {
     if (value < 0 || value > 1) return NaN;
     return value;
   }
@@ -60,7 +60,7 @@ const parseSettingValue = (key, value) => {
   return value;
 };
 
-const resolveSettingKey = (raw) => {
+export const resolveSettingKey = (raw) => {
   if (raw === 'hourly-rate') return 'hourlyRate';
   if (raw === 'helper-hourly-rate') return 'helperHourlyRate';
   if (raw === 'fixed-monthly-cost') return 'fixedMonthlyCost';
@@ -71,6 +71,9 @@ const resolveSettingKey = (raw) => {
   if (raw === 'owner-vehicle-driver-share') return 'ownerVehicleDriverShare';
   if (raw === 'driver-vehicle-driver-share') return 'driverVehicleDriverShare';
   if (raw === 'driver-vehicle-company-hourly-margin') return 'driverVehicleCompanyHourlyMargin';
+  if (raw === 'assistant-juan-job-pay') return 'assistantJuanJobPay';
+  if (raw === 'assistant-other-driver-job-pay') return 'assistantOtherDriverJobPay';
+  if (raw === 'assistant-long-distance-rate') return 'assistantLongDistanceRate';
   if (raw === 'operations-base-location') return 'operationsBaseLocation';
   return null;
 };

@@ -11,6 +11,7 @@ import DriverRouteMap from '../components/DriverRouteMap';
 import JobRoutePreviewMap from '../components/JobRoutePreviewMap';
 import LocationAccessFields from '../components/LocationAccessFields';
 import AdminLeads from '../components/AdminLeads';
+import AssistantPaySettingsPanel from '../components/AssistantPaySettingsPanel';
 import type { Driver, DriverLocation, DriverUnavailability, Job, JobPaymentMethod, JobStatus, LocationData, Vehicle, VehicleOwnershipType } from '../lib/types';
 import {
   createDriver,
@@ -65,7 +66,8 @@ import { getCachedQueryEntry, refreshCachedQuery, subscribeCachedQuery } from '.
 import { getRouteEstimate } from '../lib/routeEstimate';
 import { getBilledHoursFromDurationMs, getBilledHoursFromMinutes } from '../lib/billing';
 import { getCompletedCalendarOwnerShare } from '../lib/calendarPricing';
-import { getWeeklyAssistantPay } from '../lib/assistantPay';
+import { formatAssistantPayBreakdown, getWeeklyAssistantPay } from '../lib/assistantPay';
+import { useAssistantPaySettings } from '../hooks/useAssistantPaySettings';
 import { formatJobAccessSummary, formatLocationAccess, normalizeLocationAccess } from '../lib/locationAccess';
 import {
   fetchWeatherForecast,
@@ -655,6 +657,7 @@ export default function AdminJobs() {
   const [searchParams] = useSearchParams();
   const adminRole = getAdminSession()?.role ?? null;
   const isOwner = adminRole === 'owner';
+  const assistantPaySettingsQuery = useAssistantPaySettings(isOwner);
   const canSeeMoney = isOwner;
   const resolvedTab = useMemo<AdminTab>(() => (
     resolveAdminTab(searchParams.get('tab')) ?? resolveAdminTab(section) ?? 'jobs'
@@ -3384,7 +3387,8 @@ export default function AdminJobs() {
     driversById,
     weekStart.getTime(),
     addDays(weekStart, 7).getTime(),
-  ), [scheduledJobs, driversById, calendarDate]);
+    assistantPaySettingsQuery.data ?? undefined,
+  ), [scheduledJobs, driversById, calendarDate, assistantPaySettingsQuery.data]);
   const monthStart = startOfMonth(calendarDate);
   const monthGridStart = startOfWeek(monthStart);
   const monthDays = Array.from({ length: 42 }, (_, index) => addDays(monthGridStart, index));
@@ -4688,7 +4692,7 @@ export default function AdminJobs() {
                       </p>
                     </div>
                     <p className="mt-2 text-xs text-indigo-900">
-                      {assistantWeekSummary.standardCount} × $4.000 · {assistantWeekSummary.juanCount} de Juan ≥ 3 h facturadas × $8.000 · {assistantWeekSummary.longDistanceCount} larga distancia al 4,5% del precio fijo por km, sin ayudantes
+                      {formatAssistantPayBreakdown(assistantWeekSummary, assistantPaySettingsQuery.data ?? undefined)}
                     </p>
                     {assistantWeekSummary.pendingCount > 0 && <p className="mt-1 text-xs font-medium text-amber-800">{assistantWeekSummary.pendingCount} por calcular: falta precio fijo o conductor.</p>}
                     <p className="mt-1 text-[11px] text-indigo-700">Cálculo informativo por fecha del servicio; no modifica ganancias ni liquidaciones.</p>
@@ -6520,6 +6524,7 @@ export default function AdminJobs() {
                   <p className="text-xs text-gray-500">Precios, costos y repartos que impactan en analiticas.</p>
                 </div>
               </div>
+              <AssistantPaySettingsPanel classic />
               <div className="rounded-2xl border bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
